@@ -1,12 +1,17 @@
 {
-  "name": "env-guard",
+  "name": "@banaan337/env-guard",
   "version": "0.2.0",
   "description": "Validate a .env file against its template without exposing values.",
   "type": "module",
   "bin": {
-    "env-guard": "./env-guard.mjs"
+    "env-guard": "env-guard.mjs"
   },
-  "files": ["env-guard.mjs", "parse-env.mjs", "README.md", "LICENSE"],
+  "files": [
+    "env-guard.mjs",
+    "parse-env.mjs",
+    "README.md",
+    "LICENSE"
+  ],
   "engines": {
     "node": ">=18"
   },
