@@ -1,0 +1,27 @@
+name: env-guard
+description: Validate environment files without exposing their values
+inputs:
+  env:
+    description: Path to the environment file
+    default: '.env'
+  example:
+    description: Path to the example file
+    default: '.env.example'
+  strict:
+    description: Fail on extra keys when set to 'true'
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - name: Validate environment
+      shell: bash
+      env:
+        ENV_GUARD_ENV: ${{ inputs.env }}
+        ENV_GUARD_EXAMPLE: ${{ inputs.example }}
+        ENV_GUARD_STRICT: ${{ inputs.strict }}
+      run: |
+        args=(--env "$ENV_GUARD_ENV" --example "$ENV_GUARD_EXAMPLE")
+        if [[ "$ENV_GUARD_STRICT" == 'true' ]]; then
+          args+=(--strict)
+        fi
+        node "$GITHUB_ACTION_PATH/env-guard.mjs" "${args[@]}"

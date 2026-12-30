@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { constants } from 'node:fs';
-import { appendFile, readFile } from 'node:fs/promises';
+import { appendFile, chmod, mkdir, readFile, stat } from 'node:fs/promises';
 import { parseEnv } from './parse-env.mjs';
 
 const usage = `Usage: env-guard [options]
@@ -9,6 +9,7 @@ const usage = `Usage: env-guard [options]
   --example <path>  Template file (default: .env.example)
   --strict         Fail validation on extra keys
   --sync           Append missing keys with empty values
+  --init-hook      Install the Git pre-commit hook
   --help           Show this help
 `;
 const placeholders = new Set(['changeme', 'your_api_key', 'your-api-key', 'todo', 'replace_me']);
@@ -28,6 +29,7 @@ function parseArgs(args) {
       }
       case '--strict':
       case '--sync':
+      case '--init-hook':
       case '--help':
         options[flag.slice(2)] = true;
         break;
@@ -37,6 +39,63 @@ function parseArgs(args) {
   }
 
   return options;
+}
+
+async function installHook() {
+  const git = await stat('.git').catch(() => undefined);
+  if (!git?.isDirectory()) {
+    console.error('Run --init-hook from a repository root with a .git directory.');
+    return 2;
+  }
+
+  const path = '.git/hooks/pre-commit';
+  const command = 'npx env-guard';
+  try {
+    await mkdir('.git/hooks', { recursive: true });
+    const existing = await readFile(path, 'utf8').catch((error) => {
+      if (error.code !== 'ENOENT') throw error;
+      return '';
+    });
+    if (!existing.split(/\r?\n/).some((line) => line.trim() === command)) {
+      const prefix = existing ? (existing.endsWith('\n') ? '' : '\n') : '#!/bin/sh\n';
+      await appendFile(path, `${prefix}${command}\n`, { mode: 0o755 });
+    }
+    await chmod(path, (await stat(path)).mode | 0o111);
+  } catch {
+    console.error('Could not install the pre-commit hook.');
+    return 2;
+  }
+  console.log('Pre-commit hook installed.');
+  return 0;
+}
+
+function violatedRule(value, { type, pattern }) {
+  if (pattern !== undefined) {
+    try {
+      if (new RegExp(pattern).test(value)) return;
+    } catch {
+      // Report malformed patterns without printing their contents.
+    }
+    return '@regex';
+  }
+
+  switch (type) {
+    case 'number':
+      if (!value.trim() || !Number.isFinite(Number(value))) return '@type:number';
+      break;
+    case 'boolean':
+      if (!/^(?:true|false|1|0)$/i.test(value)) return '@type:boolean';
+      break;
+    case 'url':
+      try {
+        new URL(value);
+      } catch {
+        return '@type:url';
+      }
+      break;
+    default:
+      return '@type';
+  }
 }
 
 async function main(args) {
@@ -49,6 +108,7 @@ async function main(args) {
     process.stdout.write(usage);
     return 0;
   }
+  if (options['init-hook']) return installHook();
 
   let envText;
   let exampleText;
@@ -66,7 +126,8 @@ async function main(args) {
   }
 
   const env = parseEnv(envText);
-  const example = parseEnv(exampleText);
+  const rules = new Map();
+  const example = parseEnv(exampleText, rules);
   const missing = [...example.keys()].filter((key) => !env.has(key));
 
   if (options.sync) {
@@ -100,6 +161,14 @@ async function main(args) {
     } else if (placeholders.has(value.toLowerCase())) {
       console.error(`Placeholder value for key: ${key}`);
       failed = true;
+    } else {
+      for (const rule of rules.get(key) ?? []) {
+        const violation = violatedRule(value, rule);
+        if (violation) {
+          console.error(`${key}: ${violation}`);
+          failed = true;
+        }
+      }
     }
 
     if (!example.has(key)) {

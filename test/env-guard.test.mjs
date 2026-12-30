@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,6 +16,7 @@ function fixture(t, files = {}) {
     writeFileSync(join(cwd, name), content);
   }
   return {
+    cwd,
     read: (name) => readFileSync(join(cwd, name), 'utf8'),
     run: (...args) => {
       const result = spawnSync(process.execPath, [cli, ...args], { cwd, encoding: 'utf8' });
@@ -52,6 +53,90 @@ test('duplicate assignments use the last value, and keys are case-sensitive', ()
     ['KEY', 'last'],
     ['key', 'second'],
   ]);
+});
+
+test('annotations bind to the next assignment and follow duplicate assignment semantics', () => {
+  const rules = new Map();
+  const text = [
+    '\uFEFF# @type:number',
+    '# @regex:^\\d+# $',
+    'export PORT="3000"',
+    '# @type:url',
+    '',
+    'AFTER_BLANK=',
+    '# @type:boolean',
+    '# ordinary comment',
+    'AFTER_COMMENT=',
+    '# @type:url',
+    'DUPLICATE=',
+    'DUPLICATE=last',
+  ].join('\r\n');
+
+  assert.deepEqual(parseEnv(text, rules), parseEnv(text));
+  assert.deepEqual([...rules], [['PORT', [{ type: 'number' }, { pattern: '^\\d+# $' }]]]);
+});
+
+test('accepts finite numbers, all boolean spellings, URLs, and matching patterns', (t) => {
+  const { run } = fixture(t, {
+    '.env': 'PORT=3000\nOFFSET=-1.5e2\nTRUE=TrUe\nFALSE=FALSE\nON=1\nOFF=0\nURL=mailto:test@example.com\nCODE=abc-1234\n',
+    '.env.example': [
+      '# @type:number\n# @regex:^\\d+$\nPORT=', '# @type:number\nOFFSET=',
+      ...['TRUE', 'FALSE', 'ON', 'OFF'].map((key) => `# @type:boolean\n${key}=`),
+      '# @type:url\nURL=', '# @regex:^[a-z]{3}-\\d{4}$\nCODE=',
+    ].join('\n'),
+  });
+  const result = run();
+  assert.equal(result.status, 0);
+  assert.equal(result.stderr, '');
+});
+
+test('reports annotation failures using only key names and rule names', (t) => {
+  const { run } = fixture(t, {
+    '.env': 'PORT=123private\nLIMIT=Infinity\nFLAG=yes-private\nURL=/private\nCODE=wrong-private\nBAD_REGEX=test\nBAD_TYPE=test\n',
+    '.env.example': [
+      '# @type:number\nPORT=', '# @type:number\nLIMIT=', '# @type:boolean\nFLAG=',
+      '# @type:url\nURL=', '# @regex:^match-private$\nCODE=',
+      '# @regex:[broken-private\nBAD_REGEX=', '# @type:unknown-private\nBAD_TYPE=',
+    ].join('\n'),
+  });
+  const result = run();
+  assert.equal(result.status, 1);
+  assert.equal(result.stdout, '');
+  assert.deepEqual(result.stderr.trimEnd().split(/\r?\n/), [
+    'PORT: @type:number', 'LIMIT: @type:number', 'FLAG: @type:boolean',
+    'URL: @type:url', 'CODE: @regex', 'BAD_REGEX: @regex', 'BAD_TYPE: @type',
+  ]);
+});
+
+test('init-hook creates an executable hook without requiring env files', (t) => {
+  const { cwd, run, read } = fixture(t);
+  mkdirSync(join(cwd, '.git'));
+  const path = '.git/hooks/pre-commit';
+  assert.equal(run('--init-hook').status, 0);
+  assert.equal(read(path), '#!/bin/sh\nnpx env-guard\n');
+  if (process.platform !== 'win32') assert.ok(statSync(join(cwd, path)).mode & 0o100);
+});
+
+test('init-hook appends to existing hooks and can be run again', (t) => {
+  const { cwd, run, read } = fixture(t);
+  mkdirSync(join(cwd, '.git/hooks'), { recursive: true });
+  const path = '.git/hooks/pre-commit';
+  const original = '#!/bin/sh\necho existing';
+  writeFileSync(join(cwd, path), original, { mode: 0o644 });
+  assert.equal(run('--init-hook').status, 0);
+  assert.equal(run('--init-hook').status, 0);
+  assert.equal(read(path), `${original}\nnpx env-guard\n`);
+  if (process.platform !== 'win32') assert.ok(statSync(join(cwd, path)).mode & 0o100);
+});
+
+test('init-hook exits with code 2 without a .git directory', (t) => {
+  const { cwd, run, read } = fixture(t);
+  assert.equal(run('--init-hook').status, 2);
+  writeFileSync(join(cwd, '.git'), 'gitdir: elsewhere\n');
+  const result = run('--init-hook');
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /\.git directory/);
+  assert.equal(read('.git'), 'gitdir: elsewhere\n');
 });
 
 test('validates default files and never echoes a secret', (t) => {
@@ -125,6 +210,7 @@ test('help works without files and invalid flags are rejected without echoing in
   const help = run('--help');
   assert.equal(help.status, 0);
   assert.match(help.stdout, /Usage: env-guard/);
+  assert.match(help.stdout, /--init-hook/);
   for (const args of [['--env'], ['--example', '--strict'], ['--private-token'], ['private-token']]) {
     const result = run(...args);
     assert.equal(result.status, 2);
