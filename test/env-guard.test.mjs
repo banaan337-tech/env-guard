@@ -113,7 +113,7 @@ test('init-hook creates an executable hook without requiring env files', (t) => 
   mkdirSync(join(cwd, '.git'));
   const path = '.git/hooks/pre-commit';
   assert.equal(run('--init-hook').status, 0);
-  assert.equal(read(path), '#!/bin/sh\nnpx env-guard\n');
+  assert.equal(read(path), '#!/bin/sh\nnpx @banaan337/env-guard\n');
   if (process.platform !== 'win32') assert.ok(statSync(join(cwd, path)).mode & 0o100);
 });
 
@@ -125,7 +125,7 @@ test('init-hook appends to existing hooks and can be run again', (t) => {
   writeFileSync(join(cwd, path), original, { mode: 0o644 });
   assert.equal(run('--init-hook').status, 0);
   assert.equal(run('--init-hook').status, 0);
-  assert.equal(read(path), `${original}\nnpx env-guard\n`);
+  assert.equal(read(path), `${original}\nnpx @banaan337/env-guard\n`);
   if (process.platform !== 'win32') assert.ok(statSync(join(cwd, path)).mode & 0o100);
 });
 

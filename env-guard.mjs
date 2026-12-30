@@ -49,7 +49,7 @@ async function installHook() {
   }
 
   const path = '.git/hooks/pre-commit';
-  const command = 'npx env-guard';
+  const command = 'npx @banaan337/env-guard';
   try {
     await mkdir('.git/hooks', { recursive: true });
     const existing = await readFile(path, 'utf8').catch((error) => {

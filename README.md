@@ -1,17 +1,32 @@
 # env-guard
 
+[![npm version](https://img.shields.io/npm/v/@banaan337/env-guard)](https://www.npmjs.com/package/@banaan337/env-guard)
+[![CI status](https://img.shields.io/github/actions/workflow/status/banaan337-tech/env-guard/ci.yml)](https://github.com/banaan337-tech/env-guard/actions/workflows/ci.yml)
+[![MIT license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
 Validate a project's `.env` against `.env.example` before deployment. Requires Node.js 18 or newer and has no npm dependencies.
 
 ## Installation
 
-From the tool's directory, run `npm link` to install the local command. You can also run the script directly with `node env-guard.mjs`.
-
-Run `env-guard` from the project directory containing your environment files, or pass their paths explicitly.
+Run directly from your project directory.
 
 ```sh
-env-guard
-env-guard --env .env.production --example config/.env.example --strict
-env-guard --sync
+npx @banaan337/env-guard
+```
+
+To add it as a development dependency, run the following.
+
+```sh
+npm install -D @banaan337/env-guard
+```
+
+From the tool's directory, run `npm link` to install the local command. You can also run the script directly with `node env-guard.mjs`.
+
+Run the command from the project directory containing your environment files, or pass their paths explicitly.
+
+```sh
+npx @banaan337/env-guard --env .env.production --example config/.env.example --strict
+npx @banaan337/env-guard --sync
 ```
 
 ## Flags
@@ -22,7 +37,7 @@ env-guard --sync
 | `--example <path>` | Read the template at this path. Defaults to `.env.example`. |
 | `--strict` | Fail validation on extra keys. By default, extra keys produce warnings. |
 | `--sync` | Append missing keys as empty assignments to the existing environment file. Existing file contents are preserved. Run validation separately after filling in the new values. |
-| `--init-hook` | Install `npx env-guard` in `.git/hooks/pre-commit`. Run from the repository root. |
+| `--init-hook` | Install `npx @banaan337/env-guard` in `.git/hooks/pre-commit`. Run from the repository root. |
 | `--help` | Print usage. |
 
 The template defines which keys are required. The parser accepts single-line assignments, optional `export` prefixes, surrounding quotes, and comments. Duplicate assignments use the last value.
@@ -55,7 +70,7 @@ A blank line or ordinary comment ends the annotation block. An unknown `@type` o
 
 ## Git pre-commit hook
 
-Run `env-guard --init-hook` from a repository root with a `.git` directory. The installer creates an executable shell hook or appends `npx env-guard` to the existing hook. Re-running the installer leaves an existing `npx env-guard` line in place. The command must be available to `npx` in the project when Git runs the hook.
+Run `npx @banaan337/env-guard --init-hook` from a repository root with a `.git` directory. The installer creates an executable shell hook or appends `npx @banaan337/env-guard` to the existing hook. Re-running the installer leaves an existing `npx @banaan337/env-guard` line in place. The command must be available to `npx` in the project when Git runs the hook.
 
 ## GitHub Action
 
