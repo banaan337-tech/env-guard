@@ -1,4 +1,4 @@
-name: env-guard
+name: 'env-guard-cli'
 description: Validate environment files without exposing their values
 inputs:
   env:
@@ -25,3 +25,7 @@ runs:
           args+=(--strict)
         fi
         node "$GITHUB_ACTION_PATH/env-guard.mjs" "${args[@]}"
+
+branding:
+  icon: 'shield'
+  color: 'green'
